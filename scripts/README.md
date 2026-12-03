@@ -32,6 +32,13 @@ format (`doc/trace-format.md`, `tracefmt.py`): `rtl/<t>.mvtr` (~3 B/instr, kept,
 `machv/<t>.mvtr` (~9 B/instr, deleted after the comparison unless `--keep-traces`), and
 `diff/<t>.txt` with only the differing instructions. `trace.py info|dump|csv` shows a trace.
 
+`run_verilator.py <t> [--suite …] [--vcd FILE --start N --end N] [--itrace FILE] [--commit PREFIX]`
+runs one program on the Verilator model alone and prints its UART output (also takes a path to
+`<t>_verilator` or `prog_<t>_verilator.txt`). `--vcd` writes a waveform over a cycle window
+(`calib/vcd.py` reads it); it uses a second model built with VCD support,
+`rtl/vicuna2/build/trace/…`, built by the first `--vcd` run (`build_verilator.sh --trace`).
+It never touches the stored comparison traces.
+
 Instructions are matched by PC: Mach-V's timing trace has a `PC` column, and
 `decode.py` names each instruction from its encoding with riscv-opcodes names
 (Mach-V's `instr_dict.json`).
@@ -57,6 +64,7 @@ Instructions are matched by PC: Mach-V's timing trace has a `PC` column, and
 | `embench-iot` | submodule + `local-scale-factor-1.patch` | `EMBENCH_IOT_TESTS` | `start_trigger` .. `stop_trigger` |
 | `nn-kernels` | muRISCV-NN `Tests/TestCases` (Unity), upstream's test list | `NN_KERNELS_TESTS`, named after the kernel (`convolve_s8`) | all test cases of the program |
 | `nn-tflm` | TFLM (cmsis_nn kernels on muRISCV-NN), models of muRISCV-NN's `Integration/tflm` | `NN_TFLM_TESTS`: `toy`, `aww`, `ic`, `vww` | one `Invoke()` |
+| `vicuna2-bugs` | `programs/src/vicuna2_bugs/` | not compared, ctest only: the `_verilator` tests fail while the RTL bugs exist | – |
 
 The muRISCV-NN programs (`programs/src/muriscv-nn/`) write their output into a RAM
 buffer (`support/nn_support.c`), flushed after the match region (semihosting on
@@ -66,3 +74,5 @@ same reason. nn-tflm: the TFLM tree is generated at configure time
 (`create_tflm_tree.py`, cmsis_nn kernels), one input sample (`NN_TFLM_SAMPLE`,
 default 0) is linked. Verilator takes ~7 min for `ic`/`vww` (runner timeout 3600 s
 for nn-tflm, `--verilator-timeout`).
+
+To find the first layer that computes different values on the two sides, configure a separate build directory (for example `cmake -S programs -B <dir> -DNN_TFLM_DUMP=ON -DNN_ONLY=aww …`). `-DNN_TFLM_DUMP=ON` keeps every tensor and prints one hash per tensor after the inference; `-DNN_TFLM_DUMP_BYTES=<i>` also prints all bytes of tensor `<i>`. The option changes the program, so don't use it in `programs/build`.

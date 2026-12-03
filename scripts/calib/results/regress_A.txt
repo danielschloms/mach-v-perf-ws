@@ -37,4 +37,5 @@ calib_frac                 CPI err   +0.000%  ASD      0
 calib_war                  CPI err   -0.296%  ASD      2
 calib_edn                  CPI err   -0.792%  ASD      4
 calib_xdep                 CPI err   +0.000%  ASD      0
-total ASD                  30
+edn                        CPI err   -0.052%  ASD     16
+total ASD                  46

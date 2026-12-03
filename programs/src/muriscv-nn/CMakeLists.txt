@@ -159,6 +159,12 @@ if(NN_VERILATOR)
     list(APPEND NN_SIMS verilator)
 endif()
 
+# For programs/src/vicuna2_bugs (built with nn_support, muriscvnn and
+# nn_link_program)
+foreach(var NN_FLAGS NN_SIMS NN_LINK_machv NN_LINK_verilator)
+    set(${var} "${${var}}" PARENT_SCOPE)
+endforeach()
+
 if(NN_KERNELS)
     add_subdirectory(kernels)
 endif()

@@ -6,6 +6,12 @@
  * Compile definitions (tflm/CMakeLists.txt): NN_MODEL_<model> and NN_SAMPLE,
  * the index of the input sample; tflm/CMakeLists.txt extracts that sample into
  * <model>_input.cc (nn_input, nn_input_len).
+ *
+ * NN_TFLM_DUMP (debug): keep all intermediate tensors and print one hash per
+ * tensor after the inference ("tensor <i> <bytes> <fnv1a>"), to find the
+ * first layer whose output differs between two simulators. With
+ * NN_TFLM_DUMP_BYTES=<i>, also all bytes of tensor <i> (64 per line; needs
+ * NN_OUT_SIZE large enough).
  */
 
 #include <cmath>
@@ -16,6 +22,7 @@
 #include <cstring>
 
 #include "nn_support.h"
+#include "tensorflow/lite/micro/memory_helpers.h"
 #include "tensorflow/lite/micro/micro_interpreter.h"
 #include "tensorflow/lite/micro/micro_log.h"
 #include "tensorflow/lite/micro/micro_mutable_op_resolver.h"
@@ -56,7 +63,12 @@ extern const size_t nn_input_len;
 
 namespace {
 
+#if defined(NN_TFLM_DUMP)
+// All tensors are kept: vww needs ~318 KB
+constexpr size_t tensor_arena_size = 512 * 1024;
+#else
 constexpr size_t tensor_arena_size = 256 * 1024;
+#endif
 alignas(16) uint8_t tensor_arena[tensor_arena_size];
 
 auto add_ops(tflite::MicroMutableOpResolver<7> &r) -> void {
@@ -120,11 +132,46 @@ auto check_output(TfLiteTensor const *output) -> bool {
 #endif
 }
 
+#if defined(NN_TFLM_DUMP)
+constexpr bool preserve_tensors = true;
+
+// FNV-1a over every tensor of subgraph 0, in tensor index order
+auto dump_tensors(tflite::Model const *model, tflite::MicroInterpreter &interpreter) -> void {
+  auto const n = model->subgraphs()->Get(0)->tensors()->size();
+  for (uint32_t i = 0; i < n; i++) {
+    TfLiteEvalTensor const *t = interpreter.GetTensor(static_cast<int>(i));
+    size_t bytes = 0;
+    if (t == nullptr || t->data.data == nullptr || tflite::TfLiteEvalTensorByteLength(t, &bytes) != kTfLiteOk) {
+      nn_printf("tensor %u none\n", static_cast<unsigned>(i));
+      continue;
+    }
+    uint32_t h = 2166136261U;
+    auto const *p = static_cast<uint8_t const *>(t->data.data);
+    for (size_t j = 0; j < bytes; j++) {
+      h = (h ^ p[j]) * 16777619U;
+    }
+    nn_printf("tensor %u %u %08x\n", static_cast<unsigned>(i), static_cast<unsigned>(bytes), static_cast<unsigned>(h));
+#if defined(NN_TFLM_DUMP_BYTES)
+    // All bytes of one tensor (needs a larger NN_OUT_SIZE)
+    if (i == NN_TFLM_DUMP_BYTES) {
+      for (size_t j = 0; j < bytes; j++) {
+        nn_printf("%02x%s", p[j], (j % 64) == 63 ? "\n" : "");
+      }
+      nn_puts("\n");
+    }
+#endif
+  }
+}
+#else
+constexpr bool preserve_tensors = false;
+#endif
+
 auto run() -> int {
   tflite::Model const *model = tflite::GetModel(MODEL_DATA);
   static tflite::MicroMutableOpResolver<7> resolver;
   add_ops(resolver);
-  tflite::MicroInterpreter interpreter(model, resolver, tensor_arena, tensor_arena_size);
+  tflite::MicroInterpreter interpreter(model, resolver, tensor_arena, tensor_arena_size, nullptr, nullptr,
+                                       preserve_tensors);
   if (interpreter.AllocateTensors() != kTfLiteOk) {
     nn_puts("ERROR: AllocateTensors()\n");
     return 1;
@@ -140,6 +187,9 @@ auto run() -> int {
     nn_puts("ERROR: Invoke()\n");
     return 1;
   }
+#if defined(NN_TFLM_DUMP)
+  dump_tensors(model, interpreter);
+#endif
   return check_output(interpreter.output(0)) ? 0 : 1;
 }
 

@@ -26,6 +26,7 @@ SUITE_DIRS = {
     "embench-iot": "embench-iot",
     "nn-kernels": "muriscv-nn/kernels",
     "nn-tflm": "muriscv-nn/tflm",
+    "vicuna2-bugs": "vicuna2_bugs",
 }
 
 
@@ -36,6 +37,13 @@ def suite_dir(suite: str) -> pathlib.Path:
 # Verilator model (scripts/setup/build_verilator.sh)
 VERILATOR_MODEL = (
     ROOT / "rtl/vicuna2/build" / SCALAR_CORE / f"{RISCV_ARCH}_zvl{VLEN}_vl{VLANE}" / "verilated_model"
+)
+
+# The same model built with VCD support (build_verilator.sh --trace; slower,
+# only for waveforms: run_verilator.py --vcd)
+VERILATOR_TRACE_ROOT = ROOT / "rtl/vicuna2/build/trace"
+VERILATOR_MODEL_TRACE = (
+    VERILATOR_TRACE_ROOT / SCALAR_CORE / f"{RISCV_ARCH}_zvl{VLEN}_vl{VLANE}" / "verilated_model"
 )
 
 # Mach-V with the Vicuna2 model and the timing trace (scripts/setup/build_machv.sh)

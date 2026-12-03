@@ -15,9 +15,19 @@
 # Variables:
 #   NN_TFLM_MODELS  models to build      [default: toy;aww;ic;vww]
 #   NN_TFLM_SAMPLE  input sample (0..24) [default: 0]
+#   NN_TFLM_DUMP    debug: keep all tensors, print a hash per tensor after the
+#                   inference (changes the program: use a separate build dir)
+#                   [default: OFF]
+#   NN_TFLM_DUMP_BYTES  with NN_TFLM_DUMP: also print all bytes of this tensor
+#                   (index; the output buffer grows to 64 KiB) [default: none]
 
 set(NN_TFLM_MODELS "toy;aww;ic;vww" CACHE STRING "nn-tflm models")
 set(NN_TFLM_SAMPLE "0" CACHE STRING "nn-tflm input sample (0..24)")
+option(NN_TFLM_DUMP "nn-tflm: print a hash of every tensor after the inference (debug)" OFF)
+set(NN_TFLM_DUMP_BYTES "" CACHE STRING "nn-tflm: with NN_TFLM_DUMP, print all bytes of this tensor (debug)")
+if(NN_TFLM_DUMP AND NOT NN_TFLM_DUMP_BYTES STREQUAL "")
+    target_compile_definitions(nn_support PRIVATE NN_OUT_SIZE=65536)
+endif()
 
 set(TFLM_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../tflite-micro")
 set(TFLM_TREE "${CMAKE_CURRENT_BINARY_DIR}/tflm-tree")
@@ -140,6 +150,8 @@ foreach(model ${NN_TFLM_MODELS})
         target_compile_definitions(${target} PRIVATE
             "NN_MODEL_${model}"
             "NN_SAMPLE=${NN_TFLM_SAMPLE}"
+            $<$<BOOL:${NN_TFLM_DUMP}>:NN_TFLM_DUMP>
+            $<$<AND:$<BOOL:${NN_TFLM_DUMP}>,$<BOOL:${NN_TFLM_DUMP_BYTES}>>:NN_TFLM_DUMP_BYTES=${NN_TFLM_DUMP_BYTES}>
         )
         target_compile_options(${target} PRIVATE ${NN_FLAGS} ${NN_CXX_FLAGS})
         target_link_libraries(${target} PRIVATE nn_tflm)

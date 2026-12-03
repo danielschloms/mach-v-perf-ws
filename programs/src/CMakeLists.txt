@@ -9,3 +9,6 @@ add_subdirectory(embench-iot)
 
 # muRISCV-NN: suites nn-kernels (kernel unit tests) and nn-tflm (int8 networks on TFLM)
 add_subdirectory(muriscv-nn)
+
+# Minimal reproducers of Vicuna2 RTL bugs (programs on nn_support and muRISCV-NN)
+add_subdirectory(vicuna2_bugs)
