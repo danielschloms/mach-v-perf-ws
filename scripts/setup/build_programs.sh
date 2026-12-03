@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+#
+# Build the programs under programs/ (LLVM/Clang with the RISC-V GCC toolchain as
+# sysroot, programs/cmake/toolchain-llvm.cmake) for Mach-V (<t>_machv) and the
+# Vicuna2 Verilator model (<t>_verilator).
+#
+# Source:    programs/
+# Build dir: programs/build   (override with --build-root)
+#
+# Usage:
+#   scripts/setup/build_programs.sh [options]
+#
+# Options:
+#   --vlen <bits>          VLEN (VREG_W)                       [default: 128]
+#   --lane-width <bits>    Vector lane width (VLANE_W)         [default: 32]
+#   --only <list>          Only these simple patterns (semicolon list, e.g. "crit_toy;load_store")
+#   --no-machv             Skip the Mach-V targets
+#   --no-verilator         Skip the Verilator targets
+#   --build-root <path>    Build directory                     [default: programs/build]
+#   --configure-only       Only run the CMake configure step
+#   --jobs <n>             Parallel build jobs                 [default: nproc]
+#   --help|-h              Show this help
+#
+# The RISC-V GCC toolchain is $RISCV_GCC_TOOLCHAIN or ~/opt/rv32im_zve32x.
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+SOURCE_DIR="${REPO_ROOT}/programs"
+
+VREG_W="${VREG_W:-128}"
+VLANE_W="${VLANE_W:-32}"
+MACHV=ON
+VERILATOR=ON
+ONLY=""
+BUILD_DIR="${SOURCE_DIR}/build"
+JOBS="$(nproc 2>/dev/null || echo 1)"
+CONFIGURE_ONLY=0
+
+usage() { sed -n '2,24p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --vlen)           VREG_W="$2"; shift 2 ;;
+        --lane-width)     VLANE_W="$2"; shift 2 ;;
+        --only)           ONLY="$2"; shift 2 ;;
+        --no-machv)       MACHV=OFF; shift ;;
+        --no-verilator)   VERILATOR=OFF; shift ;;
+        --build-root)     BUILD_DIR="$2"; shift 2 ;;
+        --configure-only) CONFIGURE_ONLY=1; shift ;;
+        --jobs)           JOBS="$2"; shift 2 ;;
+        --help|-h)        usage; exit 0 ;;
+        *) echo "Unknown option: $1" >&2; usage >&2; exit 1 ;;
+    esac
+done
+
+CMAKE_ARGS=(
+    -S "${SOURCE_DIR}"
+    -B "${BUILD_DIR}"
+    -DCMAKE_BUILD_TYPE=
+    "-DCMAKE_TOOLCHAIN_FILE=${SOURCE_DIR}/cmake/toolchain-llvm.cmake"
+    "-DVREG_W=${VREG_W}"
+    "-DVLANE_W=${VLANE_W}"
+    "-DSIMPLE_MACHV=${MACHV}"
+    "-DSIMPLE_VERILATOR=${VERILATOR}"
+)
+if [[ -n "${ONLY}" ]]; then
+    CMAKE_ARGS+=("-DSIMPLE_ONLY=${ONLY}")
+else
+    CMAKE_ARGS+=("-USIMPLE_ONLY")
+fi
+
+echo "--> cmake ${CMAKE_ARGS[*]}"
+cmake "${CMAKE_ARGS[@]}"
+[[ "${CONFIGURE_ONLY}" -eq 1 ]] && { echo "Configure done (skipping build)."; exit 0; }
+
+cmake --build "${BUILD_DIR}" --parallel "${JOBS}"
+echo "Programs built in ${BUILD_DIR}"

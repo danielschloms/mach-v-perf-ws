@@ -1,0 +1,5 @@
+# Build output
+/programs/build*/
+/rtl/vicuna2/build/
+__pycache__/
+/scripts/calib/results/rebuild_last.log

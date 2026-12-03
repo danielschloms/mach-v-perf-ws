@@ -1,3 +1,15 @@
 [submodule "mach-v"]
 	path = mach-v
 	url = git@github.com:danielschloms/mach-v.git
+[submodule "rtl/vicuna2/rtl/cv32e40x"]
+	path = rtl/vicuna2/rtl/cv32e40x
+	url = git@github.com:ParkerJones567/cv32e40x_f_zhf.git
+[submodule "rtl/vicuna2/rtl/fpu_ss"]
+	path = rtl/vicuna2/rtl/fpu_ss
+	url = git@github.com:ParkerJones567/fpu_ss.git
+[submodule "rtl/vicuna2/rtl/vicuna2_core"]
+	path = rtl/vicuna2/rtl/vicuna2_core
+	url = https://github.com/vproc/vicuna2_core.git
+[submodule "rtl/vicuna2/rtl/cv32a60x"]
+	path = rtl/vicuna2/rtl/cv32a60x
+	url = git@github.com:ParkerJones567/cva6.git
