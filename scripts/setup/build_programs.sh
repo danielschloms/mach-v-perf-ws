@@ -16,6 +16,7 @@
 #   --only <list>          Only these simple patterns (semicolon list, e.g. "crit_toy;load_store")
 #   --embench-only <list>  Only these Embench benchmarks (semicolon list, e.g. "edn;crc32")
 #   --opt <flags>          Embench optimisation level              [default: -O3]
+#   --no-vectorize         Embench without auto-vectorization      [default: vectorized]
 #   --no-machv             Skip the Mach-V targets
 #   --no-verilator         Skip the Verilator targets
 #   --build-root <path>    Build directory                     [default: programs/build]
@@ -40,11 +41,12 @@ VERILATOR=ON
 ONLY=""
 EMBENCH_ONLY=""
 EMBENCH_OPT="-O3"
+EMBENCH_VECTORIZE=ON
 BUILD_DIR="${SOURCE_DIR}/build"
 JOBS="$(nproc 2>/dev/null || echo 1)"
 CONFIGURE_ONLY=0
 
-usage() { sed -n '2,28p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,29p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -53,6 +55,7 @@ while [[ $# -gt 0 ]]; do
         --only)           ONLY="$2"; shift 2 ;;
         --embench-only)   EMBENCH_ONLY="$2"; shift 2 ;;
         --opt)            EMBENCH_OPT="$2"; shift 2 ;;
+        --no-vectorize)   EMBENCH_VECTORIZE=OFF; shift ;;
         --no-machv)       MACHV=OFF; shift ;;
         --no-verilator)   VERILATOR=OFF; shift ;;
         --build-root)     BUILD_DIR="$2"; shift 2 ;;
@@ -86,6 +89,7 @@ CMAKE_ARGS=(
     "-DEMBENCH_MACHV=${MACHV}"
     "-DEMBENCH_VERILATOR=${VERILATOR}"
     "-DEMBENCH_OPT=${EMBENCH_OPT}"
+    "-DEMBENCH_VECTORIZE=${EMBENCH_VECTORIZE}"
 )
 if [[ -n "${ONLY}" ]]; then
     CMAKE_ARGS+=("-DSIMPLE_ONLY=${ONLY}")
