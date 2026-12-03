@@ -10,7 +10,7 @@ All scripts work from any directory. Paths and the hardware configuration
 | `rtl_pins.sh check\|checkout\|pin` | RTL submodules at the commits in `rtl/rtl-pins.lock` (run `checkout` after a fresh clone) |
 | `build_verilator.sh` | Verilator model `rtl/vicuna2/build/cv32e40x/rv32im_zve32x_zvl128_vl32/verilated_model` |
 | `build_machv.sh` | Mach-V with the Vicuna2 model and the timing trace: `mach-v/build-calib` (`--perf cv32e40x_vicuna2 --perf-trace --etiss-layout`); later calls rebuild |
-| `build_programs.sh` | `programs/build`: per pattern `<t>_machv` (ETISS layout, semihosting exit) and `<t>_verilator`, with `*_dump.txt` |
+| `build_programs.sh` | `programs/build`: per simple pattern and Embench benchmark `<t>_machv` (ETISS layout, semihosting exit) and `<t>_verilator`, with `*_dump.txt`. Applies `programs/src/embench-iot/local-scale-factor-1.patch` to the embench-iot submodule first |
 
 Fresh checkout:
 ```
@@ -23,7 +23,7 @@ scripts/setup/build_programs.sh
 
 ## compare/: Mach-V vs RTL
 
-`runner.py [-t <t>]... [--jit] [--keep-traces]` runs Mach-V (timing trace via
+`runner.py [--suite simple-patterns|embench-iot] [-t <t>]... [--jit] [--keep-traces]` runs Mach-V (timing trace via
 `MACHV_PERF_TRACE`) and, if its trace doesn't exist yet, the Verilator model, then
 matches the two per instruction (`fastcomparison.py`): CPI error, ASD and vector
 statistics per unit. Traces live in `/mnt/traces_ram/mach-v-ws` (tmpfs, `$MACHV_WS_TRACES`):
@@ -37,8 +37,9 @@ Instructions are matched by PC: Mach-V's timing trace has a `PC` column, and
 
 | Tool | Does |
 |---|---|
-| `regress.py [calib_<x>...]` | all regression patterns: one line per pattern, total ASD (format of `results/regress_*.txt`) |
-| `cmp.py <t> [--only-diff] [--all] [--jit] [--no-machv]` | per-instruction deltas next to the disassembly; keeps the match file |
+| `regress.py [calib_<x>...]` | all regression patterns plus Embench `edn`: one line per pattern, total ASD (format of `results/regress_*.txt`) |
+| `embench.py [<b>...]` | Embench benchmarks: CPI on both sides, error, ASD, `DESYNC` mark (format of `results/embench_*.txt`) |
+| `cmp.py <t> [--suite embench-iot] [--only-diff] [--all] [--jit] [--no-machv]` | per-instruction deltas next to the disassembly; keeps the match file |
 | `stages.py <t> <pc_hex> <n> [nop]` | Mach-V stage times per instruction from the match file |
 | `vcd.py list\|dump` | VCD signal list / per-cycle values |
 | `rebuild_regress.sh <result> [calib_<x>...]` | rebuild `build-calib`, regress, print next to the previous result |

@@ -4,4 +4,5 @@
 # Pure-ASM vector patterns for model calibration
 add_subdirectory(simple-patterns)
 
-# Embench-IoT: not ported yet (see ~/projects/perf-est-v2/programs/src/embench-iot)
+# Embench-IoT (submodule embench-iot/embench-iot + local-scale-factor-1.patch)
+add_subdirectory(embench-iot)

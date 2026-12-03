@@ -13,6 +13,7 @@ Traces go to --trace-root (default: paths.TRACE_ROOT, a tmpfs), see paths.py.
 
 Usage:
     runner.py                                      # all simple patterns
+    runner.py --suite embench-iot [-t edn]         # Embench (default: EMBENCH_IOT_TESTS)
     runner.py -t crit_toy -t load_store --keep-traces
     runner.py --jit -t crit_toy                    # Mach-V DBT instead of the interpreter
     runner.py --dry-run
@@ -63,6 +64,34 @@ SIMPLE_PATTERNS_TESTS = [
     "load_sld_store",
     "load_gather_store",
 ]
+
+# Embench-IoT benchmarks compared by default. statemate is excluded (as in
+# perf-est-v2).
+EMBENCH_IOT_TESTS = [
+    "aha-mont64",
+    "crc32",
+    "depthconv",
+    "edn",
+    "huffbench",
+    "matmult-int",
+    "md5sum",
+    "nettle-aes",
+    "nettle-sha256",
+    "nsichneu",
+    "picojpeg",
+    "qrduino",
+    "sglib-combined",
+    "slre",
+    "tarfind",
+    "ud",
+    "wikisort",
+    "xgboost",
+]
+
+# Embench benchmarks in the regression (after the patterns)
+REGRESS_EMBENCH_TESTS = ["edn"]
+
+DEFAULT_TARGETS = {"simple-patterns": SIMPLE_PATTERNS_TESTS, "embench-iot": EMBENCH_IOT_TESTS}
 
 # Additional patterns of the regression (scripts/calib/regress.py), in the order
 # of the ETISS-era results; regress.py appends calib_* patterns not listed here.
@@ -297,8 +326,8 @@ def ensure_suite_built(cfg: Config, targets: list[str], rebuild: bool, no_build:
 def parse_args() -> argparse.Namespace:
     d = Config()
     p = argparse.ArgumentParser(description="Mach-V vs Verilator comparison (tmpfs traces).")
-    p.add_argument("--suite", default=d.suite, help="simple-patterns (embench-iot: not ported yet)")
-    p.add_argument("-t", "--target", action="append", help="target (repeatable); default: all simple patterns")
+    p.add_argument("--suite", default=d.suite, choices=sorted(DEFAULT_TARGETS))
+    p.add_argument("-t", "--target", action="append", help="target (repeatable); default: all of the suite")
     p.add_argument("--trace-root", default=str(d.trace_root), help="tmpfs trace root")
     p.add_argument("--machv", default=str(d.machv), help="Mach-V binary (default: build-calib interpreter)")
     p.add_argument("--jit", action="store_true", help="use the DBT binary of the build (mach-v -s -t 1)")
@@ -321,7 +350,7 @@ def main() -> None:
         dry_run=args.dry_run,
         rerun_verilator=args.rerun_verilator,
     )
-    targets = args.target or SIMPLE_PATTERNS_TESTS
+    targets = args.target or DEFAULT_TARGETS[cfg.suite]
     if args.jit:
         cfg.machv, cfg.machv_args = paths.MACHV_JIT, ("-s", "-t", "1")
 

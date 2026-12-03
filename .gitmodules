@@ -13,3 +13,6 @@
 [submodule "rtl/vicuna2/rtl/cv32a60x"]
 	path = rtl/vicuna2/rtl/cv32a60x
 	url = git@github.com:ParkerJones567/cva6.git
+[submodule "programs/src/embench-iot/embench-iot"]
+	path = programs/src/embench-iot/embench-iot
+	url = https://github.com/embench/embench-iot.git

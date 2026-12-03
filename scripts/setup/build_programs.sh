@@ -14,6 +14,8 @@
 #   --vlen <bits>          VLEN (VREG_W)                       [default: 128]
 #   --lane-width <bits>    Vector lane width (VLANE_W)         [default: 32]
 #   --only <list>          Only these simple patterns (semicolon list, e.g. "crit_toy;load_store")
+#   --embench-only <list>  Only these Embench benchmarks (semicolon list, e.g. "edn;crc32")
+#   --opt <flags>          Embench optimisation level              [default: -O3]
 #   --no-machv             Skip the Mach-V targets
 #   --no-verilator         Skip the Verilator targets
 #   --build-root <path>    Build directory                     [default: programs/build]
@@ -22,6 +24,8 @@
 #   --help|-h              Show this help
 #
 # The RISC-V GCC toolchain is $RISCV_GCC_TOOLCHAIN or ~/opt/rv32im_zve32x.
+# Before configuring, programs/src/embench-iot/local-scale-factor-1.patch is
+# applied to the embench-iot submodule unless it already is.
 
 set -euo pipefail
 
@@ -34,17 +38,21 @@ VLANE_W="${VLANE_W:-32}"
 MACHV=ON
 VERILATOR=ON
 ONLY=""
+EMBENCH_ONLY=""
+EMBENCH_OPT="-O3"
 BUILD_DIR="${SOURCE_DIR}/build"
 JOBS="$(nproc 2>/dev/null || echo 1)"
 CONFIGURE_ONLY=0
 
-usage() { sed -n '2,24p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,28p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --vlen)           VREG_W="$2"; shift 2 ;;
         --lane-width)     VLANE_W="$2"; shift 2 ;;
         --only)           ONLY="$2"; shift 2 ;;
+        --embench-only)   EMBENCH_ONLY="$2"; shift 2 ;;
+        --opt)            EMBENCH_OPT="$2"; shift 2 ;;
         --no-machv)       MACHV=OFF; shift ;;
         --no-verilator)   VERILATOR=OFF; shift ;;
         --build-root)     BUILD_DIR="$2"; shift 2 ;;
@@ -55,6 +63,17 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+# Embench sources: upstream submodule + local patch (as in perf-est-v2)
+EMBENCH_SRC="${SOURCE_DIR}/src/embench-iot/embench-iot"
+EMBENCH_PATCH="${SOURCE_DIR}/src/embench-iot/local-scale-factor-1.patch"
+if [[ ! -f "${EMBENCH_SRC}/support/main.c" ]]; then
+    git -C "${REPO_ROOT}" submodule update --init programs/src/embench-iot/embench-iot
+fi
+if ! git -C "${EMBENCH_SRC}" apply --reverse --check "${EMBENCH_PATCH}" 2>/dev/null; then
+    echo "--> applying ${EMBENCH_PATCH#${REPO_ROOT}/}"
+    git -C "${EMBENCH_SRC}" apply "${EMBENCH_PATCH}"
+fi
+
 CMAKE_ARGS=(
     -S "${SOURCE_DIR}"
     -B "${BUILD_DIR}"
@@ -64,11 +83,19 @@ CMAKE_ARGS=(
     "-DVLANE_W=${VLANE_W}"
     "-DSIMPLE_MACHV=${MACHV}"
     "-DSIMPLE_VERILATOR=${VERILATOR}"
+    "-DEMBENCH_MACHV=${MACHV}"
+    "-DEMBENCH_VERILATOR=${VERILATOR}"
+    "-DEMBENCH_OPT=${EMBENCH_OPT}"
 )
 if [[ -n "${ONLY}" ]]; then
     CMAKE_ARGS+=("-DSIMPLE_ONLY=${ONLY}")
 else
     CMAKE_ARGS+=("-USIMPLE_ONLY")
+fi
+if [[ -n "${EMBENCH_ONLY}" ]]; then
+    CMAKE_ARGS+=("-DEMBENCH_ONLY=${EMBENCH_ONLY}")
+else
+    CMAKE_ARGS+=("-UEMBENCH_ONLY")
 fi
 
 echo "--> cmake ${CMAKE_ARGS[*]}"
