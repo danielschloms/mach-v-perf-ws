@@ -10,7 +10,7 @@ All scripts work from any directory. Paths and the hardware configuration
 | `rtl_pins.sh check\|checkout\|pin` | RTL submodules at the commits in `rtl/rtl-pins.lock` (run `checkout` after a fresh clone) |
 | `build_verilator.sh` | Verilator model `rtl/vicuna2/build/cv32e40x/rv32im_zve32x_zvl128_vl32/verilated_model` |
 | `build_machv.sh` | Mach-V with the Vicuna2 model and the timing trace: `mach-v/build-calib` (`--perf cv32e40x_vicuna2 --perf-trace --etiss-layout`); later calls rebuild |
-| `build_programs.sh` | `programs/build`: per simple pattern and Embench benchmark `<t>_machv` (ETISS layout, semihosting exit) and `<t>_verilator`, with `*_dump.txt`. Applies `programs/src/embench-iot/local-scale-factor-1.patch` to the embench-iot submodule first |
+| `build_programs.sh` | `programs/build`: per simple pattern and Embench benchmark `<t>_machv` (ETISS layout, semihosting exit) and `<t>_verilator`, with `*_dump.txt`. Embench is compiled with `-O3` and explicit auto-vectorization (`-fvectorize -fslp-vectorize`, RVV for `rv32im_zve32x_zvl128b`; `--no-vectorize` turns it off). Applies `programs/src/embench-iot/local-scale-factor-1.patch` to the embench-iot submodule first |
 
 Fresh checkout:
 ```

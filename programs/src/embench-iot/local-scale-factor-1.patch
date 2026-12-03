@@ -1,0 +1,247 @@
+diff --git a/src/aha-mont64/mont64.c b/src/aha-mont64/mont64.c
+index ea087fd..f4da127 100644
+--- a/src/aha-mont64/mont64.c
++++ b/src/aha-mont64/mont64.c
+@@ -18,7 +18,7 @@
+ 
+ /* This scale factor will be changed to equalise the runtime of the
+    benchmarks. */
+-#define LOCAL_SCALE_FACTOR 472
++#define LOCAL_SCALE_FACTOR 1 // 472
+ 
+ /* Computes a*b mod m using Montgomery multiplication (MM). a, b, and m
+ are unsigned numbers with a, b < m < 2**64, and m odd. The code does
+diff --git a/src/crc32/crc_32.c b/src/crc32/crc_32.c
+index 102c92e..6248119 100644
+--- a/src/crc32/crc_32.c
++++ b/src/crc32/crc_32.c
+@@ -20,7 +20,7 @@
+ 
+ /* This scale factor will be changed to equalise the runtime of the
+    benchmarks. */
+-#define LOCAL_SCALE_FACTOR 170
++#define LOCAL_SCALE_FACTOR 1 // 170
+ 
+ #include <stdlib.h>
+ 
+diff --git a/src/depthconv/depthconv.c b/src/depthconv/depthconv.c
+index 0a67445..bf7d08f 100644
+--- a/src/depthconv/depthconv.c
++++ b/src/depthconv/depthconv.c
+@@ -644,7 +644,7 @@ int8_t EXPECTED_OUTPUT[32] =
+         19,
+ };
+ 
+-#define LOCAL_SCALE_FACTOR 1639
++#define LOCAL_SCALE_FACTOR 1 // 1639
+ void initialise_benchmark(void)
+ {
+ }
+diff --git a/src/edn/libedn.c b/src/edn/libedn.c
+index b31a1da..780b7f5 100644
+--- a/src/edn/libedn.c
++++ b/src/edn/libedn.c
+@@ -37,7 +37,7 @@
+ 
+ /* This scale factor will be changed to equalise the runtime of the
+    benchmarks. */
+-#define LOCAL_SCALE_FACTOR 81
++#define LOCAL_SCALE_FACTOR 1 // 81
+ 
+ 
+ #define N 100
+diff --git a/src/huffbench/libhuffbench.c b/src/huffbench/libhuffbench.c
+index da8379e..cce0abb 100644
+--- a/src/huffbench/libhuffbench.c
++++ b/src/huffbench/libhuffbench.c
+@@ -52,7 +52,7 @@
+ 
+ /* This scale factor will be changed to equalise the runtime of the
+    benchmarks. */
+-#define LOCAL_SCALE_FACTOR 11
++#define LOCAL_SCALE_FACTOR 1 // 11
+ 
+ /* BEEBS heap is just an array */
+ 
+diff --git a/src/matmult-int/matmult-int.c b/src/matmult-int/matmult-int.c
+index c518944..1720450 100644
+--- a/src/matmult-int/matmult-int.c
++++ b/src/matmult-int/matmult-int.c
+@@ -38,7 +38,7 @@
+ 
+ /* This scale factor will be changed to equalise the runtime of the
+    benchmarks. */
+-#define LOCAL_SCALE_FACTOR 39
++#define LOCAL_SCALE_FACTOR 1 // 39
+ #define UPPERLIMIT 20
+ #define RANDOM_VALUE (RandomInteger ())
+ #define ZERO 0
+diff --git a/src/md5sum/md5.c b/src/md5sum/md5.c
+index 092e183..5d628df 100644
+--- a/src/md5sum/md5.c
++++ b/src/md5sum/md5.c
+@@ -15,7 +15,7 @@
+ 
+ #include "support.h"
+ 
+-#define LOCAL_SCALE_FACTOR 66
++#define LOCAL_SCALE_FACTOR 1 // 66
+ 
+ /* BEEBS heap is just an array */
+ /* MSG_SIZE * 2 + ((((MSG_SIZE+8)/64 + 1) * 64) - 8) + 64 */
+diff --git a/src/nettle-aes/nettle-aes.c b/src/nettle-aes/nettle-aes.c
+index bce396f..7027b01 100644
+--- a/src/nettle-aes/nettle-aes.c
++++ b/src/nettle-aes/nettle-aes.c
+@@ -20,7 +20,7 @@
+ 
+ /* This scale factor will be changed to equalise the runtime of the
+    benchmarks. */
+-#define LOCAL_SCALE_FACTOR 76
++#define LOCAL_SCALE_FACTOR 1 // 76
+ 
+ // From nettle/macros.h
+ 
+diff --git a/src/nettle-sha256/nettle-sha256.c b/src/nettle-sha256/nettle-sha256.c
+index c583894..47c237f 100644
+--- a/src/nettle-sha256/nettle-sha256.c
++++ b/src/nettle-sha256/nettle-sha256.c
+@@ -20,7 +20,7 @@
+ 
+ /* This scale factor will be changed to equalise the runtime of the
+    benchmarks. */
+-#define LOCAL_SCALE_FACTOR 562
++#define LOCAL_SCALE_FACTOR 1 // 562
+ 
+ // From nettle/nettle-types.h
+ 
+diff --git a/src/nsichneu/libnsichneu.c b/src/nsichneu/libnsichneu.c
+index c438675..1527140 100644
+--- a/src/nsichneu/libnsichneu.c
++++ b/src/nsichneu/libnsichneu.c
+@@ -38,7 +38,7 @@
+ 
+ /* This scale factor will be changed to equalise the runtime of the
+    benchmarks. */
+-#define LOCAL_SCALE_FACTOR 1232
++#define LOCAL_SCALE_FACTOR 1 // 1232
+ 
+ #ifdef DO_TRACING		// ON PC
+ 
+diff --git a/src/picojpeg/picojpeg_test.c b/src/picojpeg/picojpeg_test.c
+index de1af72..bd45f59 100644
+--- a/src/picojpeg/picojpeg_test.c
++++ b/src/picojpeg/picojpeg_test.c
+@@ -18,7 +18,7 @@
+ 
+ /* This scale factor will be changed to equalise the runtime of the
+    benchmarks. */
+-#define LOCAL_SCALE_FACTOR 5
++#define LOCAL_SCALE_FACTOR 1 // 5
+ 
+ const unsigned char jpeg_data[] = {
+   0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46,
+diff --git a/src/qrduino/qrtest.c b/src/qrduino/qrtest.c
+index b75b2b2..a10705b 100644
+--- a/src/qrduino/qrtest.c
++++ b/src/qrduino/qrtest.c
+@@ -20,7 +20,7 @@
+ 
+ /* This scale factor will be changed to equalise the runtime of the
+    benchmarks. */
+-#define LOCAL_SCALE_FACTOR 5
++#define LOCAL_SCALE_FACTOR 1 // 5
+ 
+ /* BEEBS heap is just an array */
+ 
+diff --git a/src/sglib-combined/combined.c b/src/sglib-combined/combined.c
+index 15953ac..7ec5f27 100644
+--- a/src/sglib-combined/combined.c
++++ b/src/sglib-combined/combined.c
+@@ -17,7 +17,7 @@
+ 
+ /* This scale factor will be changed to equalise the runtime of the
+    benchmarks. */
+-#define LOCAL_SCALE_FACTOR 31
++#define LOCAL_SCALE_FACTOR 1 // 31
+ 
+ /* BEEBS heap is just an array */
+ 
+diff --git a/src/slre/libslre.c b/src/slre/libslre.c
+index 99ffa12..7908643 100644
+--- a/src/slre/libslre.c
++++ b/src/slre/libslre.c
+@@ -18,7 +18,7 @@
+ 
+ /* This scale factor will be changed to equalise the runtime of the
+    benchmarks. */
+-#define LOCAL_SCALE_FACTOR 116
++#define LOCAL_SCALE_FACTOR 1 // 116
+ 
+ #include <stdio.h>
+ #include <ctype.h>
+diff --git a/src/statemate/libstatemate.c b/src/statemate/libstatemate.c
+index 83c24cb..2059805 100644
+--- a/src/statemate/libstatemate.c
++++ b/src/statemate/libstatemate.c
+@@ -46,7 +46,7 @@
+ 
+ /* This scale factor will be changed to equalise the runtime of the
+    benchmarks. */
+-#define LOCAL_SCALE_FACTOR 3330
++#define LOCAL_SCALE_FACTOR 1 // 3330
+ 
+ /*
+ ** actually, we don't really need floating point here
+diff --git a/src/tarfind/tarfind.c b/src/tarfind/tarfind.c
+index c98e616..f889b29 100644
+--- a/src/tarfind/tarfind.c
++++ b/src/tarfind/tarfind.c
+@@ -13,7 +13,7 @@
+ 
+ #include "support.h"
+ 
+-#define LOCAL_SCALE_FACTOR 46
++#define LOCAL_SCALE_FACTOR 1 // 46
+ 
+ // number of files in the archive
+ #define ARCHIVE_FILES 35
+diff --git a/src/ud/libud.c b/src/ud/libud.c
+index bc5a9eb..851b735 100644
+--- a/src/ud/libud.c
++++ b/src/ud/libud.c
+@@ -90,7 +90,7 @@
+ 
+ /* This scale factor will be changed to equalise the runtime of the
+    benchmarks. */
+-#define LOCAL_SCALE_FACTOR 1785
++#define LOCAL_SCALE_FACTOR 1 // 1785
+ 
+ 
+ long int a[20][20], b[20], x[20];
+diff --git a/src/wikisort/libwikisort.c b/src/wikisort/libwikisort.c
+index 6427ec1..34d9f6b 100644
+--- a/src/wikisort/libwikisort.c
++++ b/src/wikisort/libwikisort.c
+@@ -19,7 +19,7 @@
+ 
+ /* This scale factor will be changed to equalise the runtime of the
+    benchmarks. */
+-#define LOCAL_SCALE_FACTOR 2
++#define LOCAL_SCALE_FACTOR 1 // 2
+ 
+ #include <stdio.h>
+ #include <stdlib.h>
+diff --git a/src/xgboost/testbench.c b/src/xgboost/testbench.c
+index 9d86291..ad7fa9d 100644
+--- a/src/xgboost/testbench.c
++++ b/src/xgboost/testbench.c
+@@ -12,7 +12,7 @@
+ 
+ #include "xgboost.h"
+ 
+-#define LOCAL_SCALE_FACTOR 1
++#define LOCAL_SCALE_FACTOR 1 // 1
+ 
+ static int  benchmark_body(unsigned int lsf, unsigned int gsf);
+ 

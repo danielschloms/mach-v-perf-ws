@@ -10,6 +10,7 @@
 #   EMBENCH_MARCH      machine arch          [default: <RISCV_ARCH>_zvl<VREG_W>b]
 #   EMBENCH_MABI       machine ABI           [default: RISCV_ABI]
 #   EMBENCH_OPT        -O level              [default: -O3]
+#   EMBENCH_VECTORIZE  auto-vectorization (loop + SLP, RVV) [default: ON]
 #   EMBENCH_MACHV      build Mach-V targets  [default: ON]
 #   EMBENCH_VERILATOR  build Verilator       [default: ON]
 #   EMBENCH_ONLY       build only these benchmarks (semicolon list, e.g. "crc32;md5sum")
@@ -26,6 +27,7 @@ endif()
 set(EMBENCH_MARCH "${RISCV_ARCH}_zvl${VREG_W}b" CACHE STRING "RISC-V machine arch")
 set(EMBENCH_MABI "${RISCV_ABI}" CACHE STRING "RISC-V machine ABI")
 set(EMBENCH_OPT "-O3" CACHE STRING "Optimisation level")
+option(EMBENCH_VECTORIZE "Auto-vectorize (loop + SLP vectorizer) for RVV" ON)
 option(EMBENCH_MACHV "Build Mach-V targets" ON)
 option(EMBENCH_VERILATOR "Build Vicuna2/Verilator targets" ON)
 
@@ -44,6 +46,25 @@ set(EMBENCH_CFLAGS
     "-ffreestanding"
     "-Wall"
 )
+# Explicit, so that the vector code doesn't depend on the -O level (clang enables
+# both vectorizers only from -O2). Needs a V/Zve* -march (EMBENCH_MARCH).
+if(EMBENCH_VECTORIZE)
+    if(NOT EMBENCH_MARCH MATCHES "(_zve|v)")
+        message(FATAL_ERROR "EMBENCH_VECTORIZE needs a vector -march, got ${EMBENCH_MARCH}")
+    endif()
+    if(CMAKE_C_COMPILER_ID MATCHES "Clang")
+        list(APPEND EMBENCH_CFLAGS "-fvectorize" "-fslp-vectorize")
+    else()
+        list(APPEND EMBENCH_CFLAGS "-ftree-vectorize")
+    endif()
+else()
+    if(CMAKE_C_COMPILER_ID MATCHES "Clang")
+        list(APPEND EMBENCH_CFLAGS "-fno-vectorize" "-fno-slp-vectorize")
+    else()
+        list(APPEND EMBENCH_CFLAGS "-fno-tree-vectorize")
+    endif()
+endif()
+message(STATUS "embench: -march=${EMBENCH_MARCH} ${EMBENCH_OPT}, vectorize ${EMBENCH_VECTORIZE}")
 
 # Directory of each benchmark in src/<name>.
 file(GLOB EMBENCH_BENCH_DIRS LIST_DIRECTORIES true
