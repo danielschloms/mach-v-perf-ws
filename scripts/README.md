@@ -26,7 +26,8 @@ scripts/setup/build_programs.sh
 `runner.py [--suite simple-patterns|embench-iot] [-t <t>]... [--jit] [--keep-traces]` runs Mach-V (timing trace via
 `MACHV_PERF_TRACE`) and, if its trace doesn't exist yet, the Verilator model, then
 matches the two per instruction (`fastcomparison.py`): CPI error, ASD and vector
-statistics per unit. Traces live in `/mnt/traces_ram/mach-v-ws` (tmpfs, `$MACHV_WS_TRACES`):
+statistics per unit. Each run writes a Markdown table to `out/<suite>_<timestamp>.md`
+(`report.py`, gitignored; `--no-report` skips it). Traces live in `/mnt/traces_ram/mach-v-ws` (tmpfs, `$MACHV_WS_TRACES`):
 `verilator/` (kept, deterministic), `machv/`, `match/`.
 
 Instructions are matched by PC: Mach-V's timing trace has a `PC` column, and

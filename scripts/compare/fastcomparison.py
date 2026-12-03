@@ -41,6 +41,7 @@ class CmpResult:
     sum_diff: int
     n_instrs: int
     vstats: VectorStats = field(default_factory=VectorStats)
+    n_desync: int = 0  # instruction pairs that differ (function + offset)
 
     @property
     def cpi_error_pct(self) -> float:
@@ -258,7 +259,7 @@ def analyze_traces(
         return None, False
     cpi_m = (cycles_m_prev - cycles_m_start) / n_instrs
     cpi_v = (cycles_v - cycles_v_start) / n_instrs
-    return CmpResult(cpi_m, cpi_v, sum_diff, n_instrs, vstats), True
+    return CmpResult(cpi_m, cpi_v, sum_diff, n_instrs, vstats, n_desync), True
 
 
 def compare_fast(

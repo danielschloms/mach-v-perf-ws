@@ -17,6 +17,8 @@ Usage:
     runner.py -t crit_toy -t load_store --keep-traces
     runner.py --jit -t crit_toy                    # Mach-V DBT instead of the interpreter
     runner.py --dry-run
+
+Each run also writes a Markdown report to out/<suite>_<timestamp>.md (report.py).
 """
 
 import argparse
@@ -29,6 +31,7 @@ from dataclasses import dataclass
 
 import fastcomparison
 import paths
+import report
 from util import check_path, error, info, success, warn
 
 # The itrace of the Vicuna2 testbench has PCs with bit 31 set relative to the
@@ -334,6 +337,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--keep-traces", action="store_true", help="keep the Mach-V timing CSV and the match file")
     p.add_argument("--dry-run", action="store_true", help="print commands, don't run")
     p.add_argument("--rerun-verilator", action="store_true", help="run Verilator even if its trace exists")
+    p.add_argument("--no-report", action="store_true", help="don't write the Markdown report to out/")
     g = p.add_mutually_exclusive_group()
     g.add_argument("--rebuild", action="store_true", help="always (re)build the programs")
     g.add_argument("--no-build", action="store_true", help="never build; fail if the programs are not built")
@@ -358,14 +362,19 @@ def main() -> None:
     if not ensure_suite_built(cfg, targets, rebuild=args.rebuild, no_build=args.no_build):
         sys.exit(1)
 
-    failed = []
+    results = {}
     for target in targets:
         success("runner", f"=== {target} @ zvl{paths.VLEN}b / vlane{paths.VLANE} ===")
-        if compare_target(cfg, target) is None and not cfg.dry_run:
-            failed.append(target)
+        results[target] = compare_target(cfg, target)
+        if results[target] is None and not cfg.dry_run:
             warn("runner", f"{target} failed")
+    failed = [t for t, r in results.items() if r is None]
 
-    if failed:
+    if not cfg.dry_run and not args.no_report:
+        out = report.write_report(cfg.suite, results, cfg.machv, cfg.machv_args)
+        info("runner", f"Report: {out}")
+
+    if failed and not cfg.dry_run:
         error("runner", f"{len(failed)} of {len(targets)} failed: {' '.join(failed)}")
         sys.exit(1)
     success("runner", "All comparisons completed")

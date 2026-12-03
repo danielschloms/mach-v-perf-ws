@@ -55,5 +55,8 @@ def match_file(t: str, root: pathlib.Path = TRACE_ROOT) -> pathlib.Path:
     return root / "match" / f"{t}_{VLEN}x{VLANE}_match.txt"
 
 
+# Reports of runner.py (Markdown tables; gitignored)
+OUT_DIR = ROOT / "out"
+
 # Results of the calibration tools
 CALIB_RESULTS = ROOT / "scripts/calib/results"
