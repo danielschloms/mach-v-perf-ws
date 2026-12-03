@@ -15,6 +15,8 @@
 #   --lane-width <bits>    Vector lane width (VLANE_W)         [default: 32]
 #   --only <list>          Only these simple patterns (semicolon list, e.g. "crit_toy;load_store")
 #   --embench-only <list>  Only these Embench benchmarks (semicolon list, e.g. "edn;crc32")
+#   --nn-only <list>       Only these nn-kernels/nn-tflm programs (semicolon list, e.g. "convolve_s8;aww")
+#   --no-nn                Skip the muRISCV-NN suites (nn-kernels, nn-tflm)
 #   --opt <flags>          Embench optimisation level              [default: -O3]
 #   --no-vectorize         Embench without auto-vectorization      [default: vectorized]
 #   --no-machv             Skip the Mach-V targets
@@ -25,6 +27,8 @@
 #   --help|-h              Show this help
 #
 # The RISC-V GCC toolchain is $RISCV_GCC_TOOLCHAIN or ~/opt/rv32im_zve32x.
+# The first configure of nn-tflm generates the TFLM source tree (downloads
+# TFLM's third-party sources into the tflite-micro submodule).
 # Before configuring, programs/src/embench-iot/local-scale-factor-1.patch is
 # applied to the embench-iot submodule unless it already is.
 
@@ -40,13 +44,15 @@ MACHV=ON
 VERILATOR=ON
 ONLY=""
 EMBENCH_ONLY=""
+NN_ONLY=""
+NN=ON
 EMBENCH_OPT="-O3"
 EMBENCH_VECTORIZE=ON
 BUILD_DIR="${SOURCE_DIR}/build"
 JOBS="$(nproc 2>/dev/null || echo 1)"
 CONFIGURE_ONLY=0
 
-usage() { sed -n '2,29p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,33p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -54,6 +60,8 @@ while [[ $# -gt 0 ]]; do
         --lane-width)     VLANE_W="$2"; shift 2 ;;
         --only)           ONLY="$2"; shift 2 ;;
         --embench-only)   EMBENCH_ONLY="$2"; shift 2 ;;
+        --nn-only)        NN_ONLY="$2"; shift 2 ;;
+        --no-nn)          NN=OFF; shift ;;
         --opt)            EMBENCH_OPT="$2"; shift 2 ;;
         --no-vectorize)   EMBENCH_VECTORIZE=OFF; shift ;;
         --no-machv)       MACHV=OFF; shift ;;
@@ -77,6 +85,15 @@ if ! git -C "${EMBENCH_SRC}" apply --reverse --check "${EMBENCH_PATCH}" 2>/dev/n
     git -C "${EMBENCH_SRC}" apply "${EMBENCH_PATCH}"
 fi
 
+# muRISCV-NN with its Unity and tflite-micro (submodules)
+if [[ "${NN}" == ON ]]; then
+    for sub in muriscv-nn unity tflite-micro; do
+        if [[ -z "$(ls -A "${SOURCE_DIR}/src/muriscv-nn/${sub}" 2>/dev/null)" ]]; then
+            git -C "${REPO_ROOT}" submodule update --init "programs/src/muriscv-nn/${sub}"
+        fi
+    done
+fi
+
 CMAKE_ARGS=(
     -S "${SOURCE_DIR}"
     -B "${BUILD_DIR}"
@@ -90,6 +107,10 @@ CMAKE_ARGS=(
     "-DEMBENCH_VERILATOR=${VERILATOR}"
     "-DEMBENCH_OPT=${EMBENCH_OPT}"
     "-DEMBENCH_VECTORIZE=${EMBENCH_VECTORIZE}"
+    "-DNN_KERNELS=${NN}"
+    "-DNN_TFLM=${NN}"
+    "-DNN_MACHV=${MACHV}"
+    "-DNN_VERILATOR=${VERILATOR}"
 )
 if [[ -n "${ONLY}" ]]; then
     CMAKE_ARGS+=("-DSIMPLE_ONLY=${ONLY}")
@@ -100,6 +121,12 @@ if [[ -n "${EMBENCH_ONLY}" ]]; then
     CMAKE_ARGS+=("-DEMBENCH_ONLY=${EMBENCH_ONLY}")
 else
     CMAKE_ARGS+=("-UEMBENCH_ONLY")
+fi
+
+if [[ -n "${NN_ONLY}" ]]; then
+    CMAKE_ARGS+=("-DNN_ONLY=${NN_ONLY}")
+else
+    CMAKE_ARGS+=("-UNN_ONLY")
 fi
 
 echo "--> cmake ${CMAKE_ARGS[*]}"

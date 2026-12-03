@@ -16,3 +16,12 @@
 [submodule "programs/src/embench-iot/embench-iot"]
 	path = programs/src/embench-iot/embench-iot
 	url = https://github.com/embench/embench-iot.git
+[submodule "programs/src/muriscv-nn/muriscv-nn"]
+	path = programs/src/muriscv-nn/muriscv-nn
+	url = https://github.com/tum-ei-eda/muriscv-nn.git
+[submodule "programs/src/muriscv-nn/unity"]
+	path = programs/src/muriscv-nn/unity
+	url = https://github.com/ThrowTheSwitch/Unity.git
+[submodule "programs/src/muriscv-nn/tflite-micro"]
+	path = programs/src/muriscv-nn/tflite-micro
+	url = https://github.com/tensorflow/tflite-micro.git

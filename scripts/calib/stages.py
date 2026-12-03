@@ -1,21 +1,42 @@
 #!/usr/bin/env python3
-"""stages.py <target> <first_pc_hex> <count> [nop]: per-instruction Mach-V stage times from the match file.
+"""stages.py <target> <first_pc_hex> <count> [--suite embench-iot] [--nop] [--all-stages]
 
-Needs a match file (cmp.py <target> keeps it). "nop": skip addi (nop) lines.
+Per-instruction Mach-V stage times and both deltas, from the first execution of
+<first_pc_hex> on. Reuses the Mach-V trace if one exists (cmp.py keeps it),
+otherwise runs Mach-V. Shows the Vicuna2 stages of interest that the model
+has, or all stages of the model with --all-stages. --nop skips addi (nop).
 """
-import sys
+import argparse
 
-from _common import paths
+from _common import pair_stream, runner
 
-t, pc0, cnt = sys.argv[1], int(sys.argv[2], 16), int(sys.argv[3])
 KEEP = ("EX_stg", "V_ID_stg", "V_IQ_stg", "V_DISP_stg", "V1_Unpack_stg", "V1_Pack_stg", "V2_Unpack_stg", "V2_Pack_stg")
-lines = paths.match_file(t).read_text().splitlines()
-start = next((i for i, l in enumerate(lines) if int(l.split("|")[0], 16) == pc0), None)
-if start is None:
-    raise SystemExit(f"PC {pc0:x} not in {paths.match_file(t)}")
-for l in lines[start:start + cnt]:
-    f = [x.strip() for x in l.split("|")]
-    if f[1] == "addi" and "nop" in sys.argv[4:]:
+
+ap = argparse.ArgumentParser()
+ap.add_argument("target")
+ap.add_argument("pc", type=lambda x: int(x, 16))
+ap.add_argument("count", type=int)
+ap.add_argument("--suite", default="simple-patterns")
+ap.add_argument("--nop", action="store_true", help="skip addi lines")
+ap.add_argument("--all-stages", action="store_true")
+args = ap.parse_args()
+
+cfg = runner.Config(suite=args.suite, keep_traces=True, reuse_machv=True)
+stream = pair_stream(cfg, args.target)
+if stream is None:
+    raise SystemExit(1)
+cols = stream.machv.value_columns
+show = [(i, c) for i, c in enumerate(cols) if args.all_stages or c in KEEP] or list(enumerate(cols))
+
+n, started = 0, False
+for p in stream:
+    started = started or p.pc == args.pc
+    if not started or (args.nop and p.name == "addi"):
         continue
-    st = {x.split(":")[0]: int(x.split(":")[1]) for x in f[7:] if ":" in x}
-    print(f"{f[0]} {f[1]:12} {f[4]:9} {f[5]:9} " + " ".join(f"{k.replace('_stg','')}={st[k]}" for k in KEEP if k in st))
+    print(f"{p.pc:08x} {p.name:12} dE: {p.d_m:4} dV: {p.d_v:4} "
+          + " ".join(f"{c.replace('_stg', '')}={p.stages[i]}" for i, c in show))
+    n += 1
+    if n == args.count:
+        break
+if not started:
+    raise SystemExit(f"PC {args.pc:x} not executed in the match region")

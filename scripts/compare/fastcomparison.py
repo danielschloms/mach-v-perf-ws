@@ -1,32 +1,35 @@
-"""Per-instruction comparison of a Mach-V timing trace against a Verilator itrace.
+"""Per-instruction comparison of a Mach-V timing trace against an RTL retire trace.
 
-Inputs:
-  * Mach-V timing CSV (MACHV_PERF_TRACE): a header of stage names plus ``PC``,
-    then one row of stage times per executed instruction, and its PC,
-  * the objdump of the Mach-V ELF: PC -> encoding and instruction name,
-  * Verilator itrace: "<pc>, <encoding>, <cycle>, <delta>".
+Inputs (compact binary traces, tracefmt.py / doc/trace-format.md):
+  * Mach-V timing trace (kind 1): PC and the model's stage times per executed
+    instruction (MACHV_PERF_TRACE=<file>),
+  * RTL retire trace (kind 0): PC and retire cycle per retired instruction
+    (testbench --itrace-bin),
+  * the objdumps of both ELFs: match labels, symbols, encodings and names.
 
 Only the region between the labels address_match_start and address_match_end
-(from the objdump files) is compared. Per instruction, the Mach-V delta is the
-EX_stg difference to the previous instruction and the RTL delta is the itrace
-delta. The result has CPI on both sides, ASD (sum of |dE - dV|) and the vector
-statistics; each instruction is also written to the match file.
+is compared. Per instruction, the Mach-V delta is the difference of the cycle
+stage (Vicuna2: EX_stg) to the previous instruction, and the RTL delta the
+difference of the retire cycle. pairs() yields the aligned instructions;
+compare_fast() sums them up (CPI on both sides, ASD = sum |dE - dV|, vector
+statistics) and writes only the differing instructions to the diff file.
 """
 
 import bisect
 import pathlib
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass, field
-from typing import TextIO
 
 from decode import read_program
+from tracefmt import KIND_RTL, KIND_TIMING, TraceFile
 from util import blue, error, green, red, success, warn
 from vector_stats import VectorStats
 
 START_LABEL = "address_match_start"
 END_LABEL = "address_match_end"
 CYCLE_STAGE = "EX_stg"
-PC_COLUMN = "PC"
+RTL_CYCLE = "cycle"
 
 
 class ParseException(Exception):
@@ -67,7 +70,7 @@ class CmpResult:
 
 
 # --------------------------------------------------------------------------
-# Parsing
+# Objdumps
 # --------------------------------------------------------------------------
 ADDR_MASK = 0x7FFFFFFF  # the Vicuna2 testbench ignores bit 31: code runs at both aliases
 
@@ -106,182 +109,157 @@ def read_label_addresses(dump_file: pathlib.Path) -> tuple[int, int]:
                 start = int(line.split(" ")[0], 16)
             elif f"<{END_LABEL}>:" in line:
                 end = int(line.split(" ")[0], 16)
+    if not start or not end:
+        raise ParseException(f"{START_LABEL}/{END_LABEL} not found in {dump_file}")
     return start, end
 
 
-def read_addresses(
-    verilator_dump_file: pathlib.Path,
-    machv_dump_file: pathlib.Path,
-    verilator_addr_offset: int = 0,
-) -> dict[str, int] | None:
-    """Start/end addresses on both sides ("m": Mach-V, "v": Verilator), or None if any is missing."""
-    fname = "read_addresses"
-    addrs = {}
-    for side, dump in (("m", machv_dump_file), ("v", verilator_dump_file)):
-        try:
-            start, end = read_label_addresses(dump)
-        except OSError:
-            error(fname, f"Could not read dump {dump}")
-            return None
-        if not start or not end:
-            error(fname, f"{START_LABEL}/{END_LABEL} not found in {dump}")
-            return None
-        offset = verilator_addr_offset if side == "v" else 0
-        addrs[f"{side}_start"], addrs[f"{side}_end"] = start + offset, end + offset
-    return addrs
-
-
-def parse_verilator_line(line: str) -> tuple[int, int, int, int]:
-    """(pc, encoding, cycle, delta) of a Verilator itrace line."""
-    try:
-        f = line.split(",")
-        return int(f[0], 16), int(f[1], 16), int(f[2]), int(f[3])
-    except (IndexError, ValueError) as exc:
-        raise ParseException(f"Verilator trace line {line!r}") from exc
-
-
-def next_timing(timing: TextIO) -> list[str] | None:
-    """Next timing row as fields; None at EOF."""
-    for line in timing:
-        if line.strip():
-            return line.strip().split(",")
-    return None
-
-
 # --------------------------------------------------------------------------
-# Comparison
+# Aligned instruction pairs
 # --------------------------------------------------------------------------
-def analyze_traces(
-    machv_timing_path: pathlib.Path,
-    machv_program: dict[int, tuple[int, str]],
-    verilator_trace_path: pathlib.Path,
-    match_path: pathlib.Path,
-    addresses: dict[str, int],
+@dataclass
+class Pair:
+    """One instruction of the match region on both sides."""
+
+    pc: int  # Mach-V PC
+    name: str  # riscv-opcodes name (decode.py)
+    enc: int  # Mach-V encoding
+    pc_v: int  # RTL PC (as in the RTL trace)
+    enc_v: int  # RTL encoding (objdump)
+    d_m: int  # Mach-V cycles since the previous instruction (cycle stage)
+    d_v: int  # RTL cycles since the previous retire
+    same: bool  # same function + offset on both sides
+    stages: list[int]  # Mach-V stage times (TraceFile.value_columns); reused, copy to keep
+
+
+@dataclass
+class PairStream:
+    """Iterator over the aligned pairs, plus what the summary needs afterwards."""
+
+    machv: TraceFile
+    rtl: TraceFile
+    start_m: int = 0  # Mach-V cycle-stage time at the start label
+    start_v: int = 0  # RTL retire cycle at the start label
+    end_m: int = 0  # last Mach-V cycle-stage time inside the region
+    end_v: int = 0
+    reached_end_m: bool = False
+    reached_end_v: bool = False
+    pairs: Iterator[Pair] | None = None
+
+    def __iter__(self) -> Iterator[Pair]:
+        return self.pairs
+
+
+def pairs(
+    machv_trace: pathlib.Path,
+    rtl_trace: pathlib.Path,
+    machv_dump: pathlib.Path,
+    rtl_dump: pathlib.Path,
+    rtl_addr_offset: int = 0,
     cycle_stage: str = CYCLE_STAGE,
-    symbols: tuple[SymbolMap, SymbolMap] | None = None,
-) -> tuple[CmpResult | None, bool]:
-    fname = "analyze_traces"
-    with open(verilator_trace_path, encoding="utf-8") as verilator_trace, open(
-        machv_timing_path, encoding="utf-8"
-    ) as machv_timing, open(match_path, "w", encoding="utf-8") as match_file:
-        header = machv_timing.readline().strip().split(",")
-        if PC_COLUMN not in header:
-            raise ParseException(
-                f"no {PC_COLUMN} column in {machv_timing_path}: rebuild Mach-V (scripts/setup/build_machv.sh)"
-            )
-        cyc_idx = header.index(cycle_stage)
-        pc_idx = header.index(PC_COLUMN)
-        stages = [(i, s) for i, s in enumerate(header) if i != pc_idx]
+) -> PairStream:
+    """Aligned instruction pairs between the match labels (lazy)."""
+    m_tr, v_tr = TraceFile(machv_trace), TraceFile(rtl_trace)
+    if m_tr.kind != KIND_TIMING or v_tr.kind != KIND_RTL:
+        raise ParseException(f"trace kinds {m_tr.kind}/{v_tr.kind}, expected {KIND_TIMING}/{KIND_RTL}")
+    cyc_m, cyc_v = m_tr.index(cycle_stage), v_tr.index(RTL_CYCLE)
+    m_start, m_end = read_label_addresses(machv_dump)
+    v_start, v_end = (a + rtl_addr_offset for a in read_label_addresses(rtl_dump))
+    prog_m, prog_v = read_program(machv_dump), read_program(rtl_dump)
+    sym_m, sym_v = SymbolMap(machv_dump), SymbolMap(rtl_dump, rtl_addr_offset)
+    stream = PairStream(m_tr, v_tr)
 
-        def instr_of(row: list[str]) -> tuple[int, int, str]:
-            pc = int(row[pc_idx])
-            enc, name = machv_program.get(pc, (0, "?"))
-            return pc, enc, name
-
-        # Skip to the start address on both sides.
-        while True:
-            timing = next_timing(machv_timing)
-            if timing is None:
-                error(fname, "No Mach-V start address found")
-                return None, False
-            if int(timing[pc_idx]) == addresses["m_start"]:
-                cycles_m_start = cycles_m_prev = int(timing[cyc_idx])
-                break
-        for line in verilator_trace:
-            pc_v, _, cycles_v_start, _ = parse_verilator_line(line)
-            if pc_v == addresses["v_start"]:
+    def gen() -> Iterator[Pair]:
+        it_m, it_v = m_tr.records(), v_tr.records()
+        for pc, vals in it_m:
+            if pc == m_start:
+                prev_m = stream.start_m = stream.end_m = vals[cyc_m]
                 break
         else:
-            error(fname, "No Verilator start address found")
-            return None, False
-
-        n_instrs = sum_diff = 0
-        n_desync, first_desync = 0, None
-        pc_offset = addresses["v_start"] - addresses["m_start"]
-
-        def same_instr(pc_m: int, pc_v: int) -> bool:
-            if symbols:
-                return symbols[0].locate(pc_m) == symbols[1].locate(pc_v)
-            return (pc_v - pc_offset) & ADDR_MASK == pc_m & ADDR_MASK
-
-        cycles_v = cycles_v_start
-        vstats = VectorStats()
-        while (timing := next_timing(machv_timing)) is not None:
-            pc_m, asm_m, instr = instr_of(timing)
-            vline = verilator_trace.readline()
-            if not vline:
-                warn(fname, "Verilator trace ended before the end address")
+            raise ParseException("no Mach-V start address")
+        for pc, vals in it_v:
+            if pc == v_start:
+                prev_v = stream.start_v = stream.end_v = vals[cyc_v]
                 break
-            pc_v, asm_v, cyc_v, delta_v = parse_verilator_line(vline)
+        else:
+            raise ParseException("no RTL start address")
+        for (pc_m, vm), (pc_v, vv) in zip(it_m, it_v):
+            if pc_m == m_end or pc_v == v_end:
+                stream.reached_end_m, stream.reached_end_v = pc_m == m_end, pc_v == v_end
+                return
+            enc, name = prog_m.get(pc_m, (0, "?"))
+            enc_v = prog_v.get((pc_v - rtl_addr_offset) & ADDR_MASK, (0, "?"))[0]
+            d_m, d_v = vm[cyc_m] - prev_m, vv[cyc_v] - prev_v
+            prev_m = stream.end_m = vm[cyc_m]
+            prev_v = stream.end_v = vv[cyc_v]
+            same = sym_m.locate(pc_m) == sym_v.locate(pc_v)
+            yield Pair(pc_m, name, enc, pc_v, enc_v, d_m, d_v, same, vm)
 
-            if pc_m == addresses["m_end"] or pc_v == addresses["v_end"]:
-                if pc_m != addresses["m_end"]:
-                    warn(fname, "Did not reach end on Mach-V")
-                if pc_v != addresses["v_end"]:
-                    warn(fname, "Did not reach end on Verilator")
-                break
+    stream.pairs = gen()
+    return stream
 
-            cycles_v = cyc_v
+
+def pair_line(p: Pair) -> str:
+    """Text line of a pair in the diff file (stage times: scripts/calib/stages.py)."""
+    return (
+        f"{p.pc:08x} | {p.name:10} | {p.enc:08x} | {p.enc_v:08x} | "
+        f"dE: {p.d_m:4} | dV: {p.d_v:4} | diff: {p.d_m - p.d_v:4}"
+    )
+
+
+# --------------------------------------------------------------------------
+# Summary
+# --------------------------------------------------------------------------
+def compare_fast(
+    machv_dump_file: pathlib.Path,
+    verilator_dump_file: pathlib.Path,
+    machv_trace_file: pathlib.Path,
+    verilator_trace_file: pathlib.Path,
+    diff_file: pathlib.Path,
+    verilator_addr_offset: int = 0,
+    cycle_stage: str = CYCLE_STAGE,
+) -> tuple[CmpResult | None, bool]:
+    """cycle_stage: the stage whose time is the retire time (Vicuna2: EX_stg)."""
+    fname = "compare_fast"
+    stream = pairs(
+        machv_trace_file, verilator_trace_file, machv_dump_file, verilator_dump_file,
+        verilator_addr_offset, cycle_stage,
+    )
+    n_instrs = sum_diff = n_desync = 0
+    first_desync = None
+    vstats = VectorStats()
+    with open(diff_file, "w", encoding="utf-8") as out:
+        for p in stream:
             n_instrs += 1
             # Different instructions (function + offset) = different instruction
             # streams: the per-instruction deltas from here on compare different
             # instructions (functional mismatch). Encodings may legitimately
             # differ (separately linked ELFs: data addresses in immediates).
-            if not same_instr(pc_m, pc_v):
+            if not p.same:
                 n_desync += 1
                 if first_desync is None:
-                    first_desync = (n_instrs, pc_m, asm_m, pc_v, asm_v)
-            cycles_m = int(timing[cyc_idx])
-            delta_m = cycles_m - cycles_m_prev
-            cycles_m_prev = cycles_m
-            diff = delta_m - delta_v
+                    first_desync = (n_instrs, p.pc, p.enc, p.pc_v, p.enc_v)
+            diff = p.d_m - p.d_v
             sum_diff += abs(diff)
-            vstats.add(instr, asm_m, abs(diff))
+            vstats.add(p.name, p.enc, abs(diff))
+            if diff:
+                out.write(pair_line(p) + "\n")
 
-            # NOTE: scripts/calib/{cmp,stages}.py parse this format.
-            match_file.write(
-                f"{pc_m:08x} | {instr:10} | {asm_m:08x} | {asm_v:08x} | "
-                f"dE: {delta_m:4} | dV: {delta_v:4} | diff: {diff:4} | "
-                + "".join(f"{s}: {timing[i]} | " for i, s in stages)
-                + "\n"
-            )
-
+    if not stream.reached_end_m:
+        warn(fname, "Did not reach end on Mach-V")
+    if not stream.reached_end_v:
+        warn(fname, "Did not reach end on Verilator")
     if first_desync is not None:
-        n, pc_m, asm_m, pc_v, asm_v = first_desync
+        n, pc_m, enc_m, pc_v, enc_v = first_desync
         warn(
             fname,
-            f"DESYNC: Mach-V and RTL execute different instructions from match line {n} "
-            f"(Mach-V {pc_m:08x}: {asm_m:08x}, RTL {pc_v:08x}: {asm_v:08x}); "
+            f"DESYNC: Mach-V and RTL execute different instructions from instruction {n} "
+            f"(Mach-V {pc_m:08x}: {enc_m:08x}, RTL {pc_v:08x}: {enc_v:08x}); "
             f"{n_desync} of {n_instrs} pairs differ, ASD/CPI are unreliable",
         )
     if n_instrs == 0:
         error(fname, "No instructions between start and end address")
         return None, False
-    cpi_m = (cycles_m_prev - cycles_m_start) / n_instrs
-    cpi_v = (cycles_v - cycles_v_start) / n_instrs
+    cpi_m = (stream.end_m - stream.start_m) / n_instrs
+    cpi_v = (stream.end_v - stream.start_v) / n_instrs
     return CmpResult(cpi_m, cpi_v, sum_diff, n_instrs, vstats, n_desync), True
-
-
-def compare_fast(
-    machv_dump_file: pathlib.Path,
-    verilator_dump_file: pathlib.Path,
-    machv_timing_file: pathlib.Path,
-    verilator_trace_file: pathlib.Path,
-    match_file: pathlib.Path,
-    verilator_addr_offset: int = 0,
-    cycle_stage: str = CYCLE_STAGE,
-) -> tuple[CmpResult | None, bool]:
-    """cycle_stage: the stage whose time is the retire time (Vicuna2: EX_stg)."""
-    addresses = read_addresses(verilator_dump_file, machv_dump_file, verilator_addr_offset)
-    if addresses is None:
-        return None, False
-    symbols = (SymbolMap(machv_dump_file), SymbolMap(verilator_dump_file, verilator_addr_offset))
-    return analyze_traces(
-        machv_timing_file,
-        read_program(machv_dump_file),
-        verilator_trace_file,
-        match_file,
-        addresses,
-        cycle_stage,
-        symbols,
-    )

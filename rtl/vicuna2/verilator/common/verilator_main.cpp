@@ -12,6 +12,8 @@
 // Options:
 //   -i, --itrace FILE      instruction trace: "<pc>, <info>, <cycle>, <delta>"
 //                          per retired instruction (pc/info hex)
+//   -b, --itrace-bin FILE  the same as a compact binary trace (PC, cycle;
+//                          tb_trace.h), about 3 bytes per instruction
 //   -t, --trace FILE       VCD waveform (requires a TRACE build)
 //       --trace-start N    first cycle dumped to the VCD (default 0)
 //       --trace-end N      first cycle not dumped (default 0 = until the end)
@@ -24,9 +26,11 @@
 //
 // The simulation ends with exit code 0 on a write of 0 to 0x408, and 1 on a
 // non-zero write to 0x408, a jump to the trap vector (0x70) or a stall of
-// 1000 cycles. Bytes written to 0x400 are printed to stderr (UART).
+// STALL_CYCLES cycles. Bytes written to 0x400 are printed to stderr (UART).
 
 #include "Vvproc_top.h"
+#include "tb_trace.h"
+#include <optional>
 #include "verilated.h"
 #ifdef TRACE_VCD
 #include "verilated_vcd_c.h"
@@ -50,7 +54,9 @@ namespace {
 constexpr uint32_t MMIO_UART = 0x400;
 constexpr uint32_t MMIO_EXIT = 0x408;
 constexpr uint32_t TRAP_VECTOR = 0x70;
-constexpr uint32_t STALL_CYCLES = 1000;
+// Not too low: vdiv.vx at e32/m8 alone takes > 1000 cycles, and the next
+// instruction that needs its result holds the fetch PC that long.
+constexpr uint32_t STALL_CYCLES = 100000;
 constexpr int MAX_OUTSTANDING = 2;
 constexpr unsigned IMEM_W = 32;
 
@@ -71,7 +77,7 @@ File open_or_die(const std::string &path) {
 struct Args {
   std::string prog_list, test_name;
   unsigned mem_ports = 0, mem_w = 0, mem_sz = 0, mem_latency = 0, vreg_w = 0;
-  std::string itrace, vcd, commit_prefix;
+  std::string itrace, itrace_bin, vcd, commit_prefix;
   uint64_t trace_start = 0, trace_end = 0;
 };
 
@@ -89,14 +95,16 @@ bool parse_args(int argc, char **argv, Args &a) {
   enum { TRACE_START = 256, TRACE_END };
   static constexpr option long_options[] = {
       {"itrace", required_argument, nullptr, 'i'},
+      {"itrace-bin", required_argument, nullptr, 'b'},
       {"trace", required_argument, nullptr, 't'},
       {"commit", required_argument, nullptr, 'c'},
       {"trace-start", required_argument, nullptr, TRACE_START},
       {"trace-end", required_argument, nullptr, TRACE_END},
       {}};
-  for (int opt; (opt = getopt_long(argc, argv, "i:t:c:", long_options, nullptr)) != -1;) {
+  for (int opt; (opt = getopt_long(argc, argv, "i:b:t:c:", long_options, nullptr)) != -1;) {
     switch (opt) {
     case 'i': a.itrace = optarg; break;
+    case 'b': a.itrace_bin = optarg; break;
     case 't': a.vcd = optarg; break;
     case 'c': a.commit_prefix = optarg; break;
     case TRACE_START:
@@ -151,6 +159,11 @@ public:
       std::println(stderr, "Enable instruction tracing to {}", a.itrace);
       itrace_ = open_or_die(a.itrace);
     }
+    if (!a.itrace_bin.empty()) {
+      std::println(stderr, "Enable binary instruction tracing to {}", a.itrace_bin);
+      itrace_bin_file_ = open_or_die(a.itrace_bin);
+      itrace_bin_.emplace(itrace_bin_file_.get());
+    }
     if (!a.commit_prefix.empty()) {
       xreg_log_ = open_or_die(a.commit_prefix + a.test_name + "_xreg_commits_verilator.txt");
       vreg_log_ = open_or_die(a.commit_prefix + a.test_name + "_vreg_commits_verilator.txt");
@@ -178,9 +191,12 @@ public:
   // One simulated cycle: count it, record a retired instruction, dump the VCD.
   void tick() {
     cycles_++;
-    if (auto r = tb_core::retire(top_); r && itrace_) {
-      std::println(itrace_.get(), "{:08x}, {:08x}, {}, {}", r->pc, r->info,
-                   cycles_, cycles_ - last_retire_cycle_);
+    if (auto r = tb_core::retire(top_); r && (itrace_ || itrace_bin_)) {
+      if (itrace_)
+        std::println(itrace_.get(), "{:08x}, {:08x}, {}, {}", r->pc, r->info,
+                     cycles_, cycles_ - last_retire_cycle_);
+      if (itrace_bin_)
+        itrace_bin_->record(r->pc, cycles_);
       last_retire_cycle_ = cycles_;
     }
 #ifdef TRACE_VCD
@@ -211,7 +227,8 @@ public:
 private:
   Vvproc_top &top_;
   const Args &args_;
-  File itrace_, xreg_log_, vreg_log_;
+  File itrace_, itrace_bin_file_, xreg_log_, vreg_log_;
+  std::optional<RetireTraceWriter> itrace_bin_;
 #ifdef TRACE_VCD
   std::unique_ptr<VerilatedVcdC> vcd_;
 #endif
@@ -361,7 +378,7 @@ int main(int argc, char **argv) {
     std::println(stderr,
                  "Usage: {} PROG_PATHS_LIST MEM_PORTS MEM_W MEM_SZ MEM_LATENCY "
                  "EXTRA_CYCLES TEST_NAME VREG_W NUM_TEST_CASES\n"
-                 "          [--itrace|-i FILE] [--trace|-t FILE] [--trace-start N] "
+                 "          [--itrace|-i FILE] [--itrace-bin|-b FILE] [--trace|-t FILE] [--trace-start N] "
                  "[--trace-end N] [--commit|-c PREFIX]",
                  argv[0]);
     return 1;

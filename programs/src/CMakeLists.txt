@@ -6,3 +6,6 @@ add_subdirectory(simple-patterns)
 
 # Embench-IoT (submodule embench-iot/embench-iot + local-scale-factor-1.patch)
 add_subdirectory(embench-iot)
+
+# muRISCV-NN: suites nn-kernels (kernel unit tests) and nn-tflm (int8 networks on TFLM)
+add_subdirectory(muriscv-nn)
